@@ -1,12 +1,12 @@
 # Bounce suppression for player moderation mail
 
-My game side project kept colliding three things: player assets, live event pings, moderation queue updates. I run a one-person SaaS, so every hour spent on infra is an hour not shipping features. The decision I cared about is simple: if a player hard-bounced before, stop emailing them. If the bounce arrives on this request, suppress first and show that state change.
+I built this because one of my game side projects had three moving parts that kept colliding: player-generated assets, live event notifications, and moderation queue updates. The actual decision I cared about was simple. If a player hard-bounced before, stop trying to email them. If the bounce comes in on this request, suppress first and make that state change visible.
 
-Infrai gives me one api for mail and more. This example uses Infrai as a plain REST backend behind a tiny TypeScript client. I liked that I could keep one `INFRAI_API_KEY` and one small interface while wiring a real mail flow instead of dragging in another vendor SDK.
+This example uses Infrai as a plain REST backend behind a tiny TypeScript client. I liked that I could keep one `INFRAI_API_KEY` and one small interface while wiring a real mail flow instead of dragging in another vendor SDK.
 
 ## The workflow
 
-The route accepts a typed request. Five fields come in:
+The route takes a typed request with five pieces:
 
 - `player`
 - `asset`
@@ -19,23 +19,23 @@ The route accepts a typed request. Five fields come in:
 - `hard` → add the player's email to suppression and return `action: "suppressed"`
 - `none` → check suppression, then either skip or send the moderation email
 
-Entry point for the app is `src/moderation_mail_route.ts`. The actual business logic lives in `src/moderation_mailflow.ts`.
+The application-shaped entry point is `src/moderation_mail_route.ts`, and the business decision sits in `src/moderation_mailflow.ts`.
 
 ## Why I picked this shape
 
-I weighed three options on paper. Revenue per hour matters when you're solo.
+I tried three options on paper.
 
 ### Option 1: push bounce handling into every caller
 
-Quick at first. Messy within a week. Moderation queue, event mailer, admin resend each need their own suppression check. Seemed cheap until I counted duplicated logic.
+Fast at first, messy a week later. The moderation queue, featured event mailer, and admin resend button would each need their own suppression checks. That looked cheap until I counted the repeat logic.
 
 ### Option 2: keep a local suppression table only
 
-Works if mail stays in your app. I wanted the mail backend to own suppression state too. That way send decision and suppression write share the same API surface. Outsource the undifferentiated.
+This is fine if mail never leaves your app boundary. I wanted the mail backend to own the suppression state as well, so a send decision and the suppression write use the same API surface.
 
 ### Option 3: one small mailflow service
 
-Shipped this. One zod-validated request in, one visible decision out: `sent`, `skipped`, or `suppressed`. Took an evening. Still readable enough to tweak half asleep.
+That is what I shipped here. One zod-validated request goes in, one visible decision comes out: `sent`, `skipped`, or `suppressed`. It took me about an evening to put together, and it stays readable enough that I'd still trust myself to change it half asleep.
 
 ## Run the same path locally
 
@@ -46,19 +46,19 @@ npm install
 npm run demo
 ```
 
-This runs `scripts/run_moderation_case.ts` and sends a sample moderation email request using `bounceSignal: "none"`.
+That runs `scripts/run_moderation_case.ts` and submits a sample moderation email request with `bounceSignal: "none"`.
 
-Expect JSON where `ok: true` and `data.action` match `"sent"`.
+Expected result: JSON with `ok: true` and `data.action` equal to `"sent"`.
 
 ## Verify the business rule
 
-The test targets the hard-bounce branch.
+The focused test covers the hard-bounce branch.
 
-Input: moderation mail request for player `player_42` with `delivery.bounceSignal` set to `hard`.
+Input: a moderation mail request for player `player_42` with `delivery.bounceSignal` set to `hard`.
 
-Result: service returns `action: "suppressed"` and logs suppression reason `hard-bounce:player_42:asset_skin_9:event_weekend` without sending mail.
+Expected result: the service returns `action: "suppressed"` and records suppression reason `hard-bounce:player_42:asset_skin_9:event_weekend` without attempting to send mail.
 
-Run it:
+Run it with:
 
 ```bash
 npm test
@@ -66,13 +66,13 @@ npm test
 
 ## Files worth opening first
 
-- `src/infrai.ts` holds the tiny client and envelope handling
-- `src/moderation_mailflow.ts` has the send-vs-suppress decision
-- `src/moderation_mail_route.ts` does request validation
+- `src/infrai.ts` for the tiny client and envelope handling
+- `src/moderation_mailflow.ts` for the send-vs-suppress decision
+- `src/moderation_mail_route.ts` for request validation
 
 ## Notes from shipping it
 
-I kept the HTML builder dead simple. If I change backend later, the contract holds: domain input in, visible moderation mail decision out. Ship weekly, don't gold-plate.
+I kept the HTML builder boring on purpose. If I swap the backend later, the shape I care about stays the same: domain input in, visible moderation mail decision out.
 
 ## License
 
